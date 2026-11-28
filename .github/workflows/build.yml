@@ -1,0 +1,97 @@
+# Put this file at .github/workflows/build-from-zip.yml (once).
+# Then upload/commit a source .zip to the ROOT of the main branch: it is extracted and built automatically.
+name: Build installer from zip
+
+on:
+  push:
+    branches: [main]
+    paths: ['*.zip']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Extract zip
+        shell: python {0}
+        run: |
+          import os, subprocess, zipfile, glob
+          names = subprocess.run(['git','log','-1','--name-only','--pretty=format:','--',':(glob)*.zip'],
+                                 capture_output=True, text=True).stdout.split()
+          zips = [n for n in names if n.endswith('.zip') and os.path.exists(n)] or sorted(glob.glob('*.zip'))
+          if not zips:
+              raise SystemExit('No .zip found in the repository root')
+          z = zips[0]
+          print('Using', z)
+          zipfile.ZipFile(z).extractall('_src')
+          root = '_src'
+          if not os.path.exists(os.path.join(root, 'package.json')):
+              subs = [d for d in glob.glob('_src/*') if os.path.exists(os.path.join(d, 'package.json'))]
+              if not subs:
+                  raise SystemExit('package.json not found inside the zip')
+              root = subs[0]
+          with open(os.environ['GITHUB_ENV'], 'a') as f:
+              f.write('APP_DIR=' + os.path.abspath(root) + '\n')
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Install
+        working-directory: ${{ env.APP_DIR }}
+        run: npm install
+      - name: Syntax check
+        working-directory: ${{ env.APP_DIR }}
+        run: npm run check
+      - name: Tests
+        working-directory: ${{ env.APP_DIR }}
+        run: npm test
+
+  build:
+    needs: test
+    runs-on: windows-latest
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Extract zip
+        shell: python {0}
+        run: |
+          import os, subprocess, zipfile, glob
+          names = subprocess.run(['git','log','-1','--name-only','--pretty=format:','--',':(glob)*.zip'],
+                                 capture_output=True, text=True).stdout.split()
+          zips = [n for n in names if n.endswith('.zip') and os.path.exists(n)] or sorted(glob.glob('*.zip'))
+          if not zips:
+              raise SystemExit('No .zip found in the repository root')
+          z = zips[0]
+          print('Using', z)
+          zipfile.ZipFile(z).extractall('_src')
+          root = '_src'
+          if not os.path.exists(os.path.join(root, 'package.json')):
+              subs = [d for d in glob.glob('_src/*') if os.path.exists(os.path.join(d, 'package.json'))]
+              if not subs:
+                  raise SystemExit('package.json not found inside the zip')
+              root = subs[0]
+          with open(os.environ['GITHUB_ENV'], 'a') as f:
+              f.write('APP_DIR=' + os.path.abspath(root) + '\n')
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Install
+        working-directory: ${{ env.APP_DIR }}
+        run: npm install
+      - name: Build installer
+        working-directory: ${{ env.APP_DIR }}
+        run: npm run dist -- --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Claude-Manager-Setup
+          path: ${{ env.APP_DIR }}/dist/*.exe
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Build ${{ github.run_number }}
+          files: ${{ env.APP_DIR }}/dist/*.exe
