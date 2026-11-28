@@ -1,0 +1,54 @@
+{
+  "name": "claude-multi-account-manager",
+  "version": "1.0.0",
+  "description": "Multi-account Claude Code manager with Caveman workflow orchestration and resumable project checkpoints",
+  "main": "src/main/main.js",
+  "private": true,
+  "license": "MIT",
+  "author": "Claude Manager",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test --test-timeout=120000 test/checkpoint.test.js test/units.test.js test/workflow.test.js",
+    "test:real": "node --test --test-timeout=270000 test/real-integration.test.js",
+    "check": "node scripts/check-syntax.js",
+    "pack": "electron-builder --win dir --x64",
+    "dist": "electron-builder --win nsis --x64",
+    "test:gui": "node test/gui-smoke.js"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0"
+  },
+  "build": {
+    "appId": "dev.claudemanager.app",
+    "productName": "Claude Manager",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Claude Manager"
+    }
+  }
+}
